@@ -41,6 +41,8 @@ flowchart LR
 | [`Csi-L2O-Full-Training-CR16.py`](Csi-L2O-Full-Training-CR16.py) | Defines Csi-L2O, loads weights trained at ratio 1/16, evaluates them on QuaDRiGa at five ratios, and plots the results. It does not train the model. |
 | [`SOTA-Baselines-CSI-Feedback-COST2100.py`](SOTA-Baselines-CSI-Feedback-COST2100.py) | Trains and tests CsiNet on COST2100 indoor data. |
 | [`TransNet-Benchmark-CR16.py`](TransNet-Benchmark-CR16.py) | Trains and tests TransNet on COST2100 indoor data. |
+| [`count_complexity.py`](count_complexity.py) | Counts parameters and multiply-adds for all three models. Needs no data or weights. |
+| [`results/complexity.csv`](results/complexity.csv) | Output of `count_complexity.py` at five ratios. |
 
 Both baseline scripts run ratios 1/8, 1/4 and 1/64. They train for 500 epochs with Adam (learning rate 1e-3), MSE loss and a batch size of 200. TransNet also uses gradient clipping.
 
@@ -91,11 +93,27 @@ Csi-L2O is evaluated at ratios 1/64, 1/32, 1/16, 1/8 and 1/4 with the same decod
 
 - **Below 1/16:** the trained matrix is reduced using SVD.
 - **At 1/16:** the trained matrix is used unchanged.
-- **Above 1/16:** random rows are added to the trained matrix.
+- **Above 1/16:** random rows, scaled to the same length as the trained rows, are added to the trained matrix. A fixed seed keeps them the same on every run.
 
 ### Reading the plot
 
-In the default `hybrid` mode, only the dashed **"Proposed (COST2100 weights)"** curve is measured by this code. All other curves are approximate, hard-coded reference values for the paper's Figure 7. Setting `PLOT_MODE = 'paper'` plots only the reference values.
+In the default `hybrid` mode, only the dashed **"Proposed (COST2100 weights)"** curve is measured by this code. All other curves are hard-coded reference values read from the paper's Figure 7, where the models were trained on QuaDRiGa with 128 antennas and 6-bit codewords. The measured curve uses a 32 × 32 crop and no quantization, so the two are not directly comparable. Setting `PLOT_MODE = 'paper'` plots only the reference values.
+
+## Complexity
+
+Cost of the models **as implemented here**, at ratio 1/16. One MAC is one multiply plus one add.
+
+| Model | Encoder parameters | Encoder MACs | Decoder parameters | Decoder MACs |
+|---|---:|---:|---:|---:|
+| CsiNet | 262,314 | 0.299 M | 264,828 | 0.852 M |
+| TransNet | 262,590 | 0.557 M | 289,914 | 2.654 M |
+| **Csi-L2O** | 262,144 | **0.262 M** | 660 | 22.708 M |
+
+The Csi-L2O encoder uses 53% fewer MACs than this TransNet encoder and 12% fewer than this CsiNet encoder. The saving is on the phone side only: the iterative decoder is the most expensive of the three. The decoder also needs the encoder matrix, which is counted once, under the encoder. The sparse transform (115,520 parameters) is left out because it does not affect the output.
+
+The paper reports a larger encoder saving, 0.262 M against 17.072 M FLOPs, because it compares with the original TransNet, which has attention in its encoder.
+
+To reproduce the table, run `python count_complexity.py`.
 
 ## Limitations
 
