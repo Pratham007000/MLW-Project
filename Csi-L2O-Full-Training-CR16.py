@@ -34,13 +34,14 @@ CR_LABELS  = ['1/64', '1/32', '1/16', '1/8', '1/4']
 CR_VALUES  = [1/64,   1/32,   1/16,   1/8,   1/4 ]
 CR_M       = [H_DIM//64, H_DIM//32, H_DIM//16, H_DIM//8, H_DIM//4]
 
+# Read from the vector lines of Figure 7 in the paper (QuaDRiGa indoor, B = 6, Nt = 128).
 PAPER_NMSE_LINEAR = {
-    'ISTA':     [1.00,  0.87,  0.75,  0.52,  0.37],
-    'MS4L2O':   [0.50,  0.42,  0.35,  0.44,  0.32],
-    'CsiNet':   [0.50,  0.37,  0.27,  0.21,  0.185],
-    'TiLISTA':  [0.50,  0.32,  0.22,  0.175, 0.14],
-    'TransNet': [0.35,  0.25,  0.12,  0.083, 0.065],
-    'Proposed': [0.44,  0.32,  0.185, 0.16,  0.085],
+    'ISTA':     [0.993, 0.917, 0.853, 0.720, 0.584],
+    'MS4L2O':   [0.975, 0.907, 0.808, 0.675, 0.453],
+    'CsiNet':   [0.683, 0.574, 0.431, 0.242, 0.180],
+    'TiLISTA':  [0.705, 0.580, 0.374, 0.198, 0.126],
+    'TransNet': [0.505, 0.395, 0.256, 0.152, 0.080],
+    'Proposed': [0.625, 0.488, 0.313, 0.182, 0.091],
 }
 
 class AngularSparseTransform(nn.Module):
@@ -121,8 +122,10 @@ def make_sensing_matrix(M, W_trained):
     D = W_trained.shape[1]
     if M >= TRAINED_M:
         if M == TRAINED_M: return W_trained.clone()
-        norm    = W_trained.norm('fro').item() / TRAINED_M
-        W_extra = torch.randn(M - TRAINED_M, D) * (norm / math.sqrt(D))
+        # Give the random rows the same RMS length as the trained rows.
+        row_norm = W_trained.norm('fro').item() / math.sqrt(TRAINED_M)
+        gen      = torch.Generator().manual_seed(0)   # same rows on every run
+        W_extra  = torch.randn(M - TRAINED_M, D, generator=gen) * (row_norm / math.sqrt(D))
         return torch.cat([W_trained.cpu(), W_extra], dim=0)
     U, S, Vt = torch.linalg.svd(W_trained.cpu(), full_matrices=False)
     return (S[:M].unsqueeze(1) * Vt[:M]).clone()
